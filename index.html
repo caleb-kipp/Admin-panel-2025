@@ -1,0 +1,2608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MagicShop - E-Commerce Platform</title>
+  <!-- TailwindCSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Chart.js for analytics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Stripe.js -->
+  <script src="https://js.stripe.com/v3/"></script>
+  <!-- Alpine.js for reactivity -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  
+  <style id="app-style">
+    :root {
+      --primary: #4f46e5;
+      --primary-dark: #4338ca;
+      --secondary: #10b981;
+      --accent: #f59e0b;
+      --danger: #ef4444;
+      --light: #f3f4f6;
+      --dark: #1f2937;
+    }
+    
+    body {
+      font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overflow-x: hidden;
+    }
+    
+    .loader {
+      border: 4px solid rgba(0, 0, 0, 0.1);
+      border-left-color: var(--primary);
+      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    
+    .scale-in {
+      animation: scaleIn 0.2s ease-in-out;
+    }
+    
+    @keyframes scaleIn {
+      from {
+        transform: scale(0.95);
+        opacity: 0;
+      }
+      to {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+    
+    .fade-in {
+      animation: fadeIn 0.3s ease-in-out;
+    }
+    
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+    
+    .toast {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 9999;
+      max-width: 300px;
+    }
+    
+    .cart-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100vh;
+      width: 380px;
+      transform: translateX(100%);
+      transition: transform 0.3s ease;
+      z-index: 40;
+    }
+    
+    .cart-drawer.open {
+      transform: translateX(0);
+    }
+    
+    .cart-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: rgba(0, 0, 0, 0.5);
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    
+    .cart-overlay.open {
+      opacity: 1;
+      pointer-events: all;
+    }
+    
+    .product-card {
+      transition: all 0.3s ease;
+    }
+    
+    .product-card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    }
+    
+    .modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    
+    .modal.open {
+      opacity: 1;
+      pointer-events: all;
+    }
+    
+    .modal-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: rgba(0, 0, 0, 0.5);
+    }
+    
+    .modal-content {
+      position: relative;
+      z-index: 51;
+      max-height: 90vh;
+      overflow-y: auto;
+      transform: scale(0.95);
+      transition: transform 0.3s ease;
+    }
+    
+    .modal.open .modal-content {
+      transform: scale(1);
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900" x-data="appData()">
+  <!-- Toast Notifications -->
+  <div class="toast" x-show="toast.visible" x-transition.duration.300ms @click="dismissToast()" x-cloak>
+    <div class="bg-white border-l-4 p-4 shadow-lg rounded scale-in flex items-start" :class="{
+      'border-green-500': toast.type === 'success',
+      'border-red-500': toast.type === 'error',
+      'border-blue-500': toast.type === 'info',
+      'border-yellow-500': toast.type === 'warning'
+    }">
+      <div class="mr-3">
+        <i class="fas" :class="{
+          'fa-check-circle text-green-500': toast.type === 'success',
+          'fa-exclamation-circle text-red-500': toast.type === 'error',
+          'fa-info-circle text-blue-500': toast.type === 'info',
+          'fa-exclamation-triangle text-yellow-500': toast.type === 'warning'
+        }"></i>
+      </div>
+      <div>
+        <p class="font-medium" x-text="toast.title"></p>
+        <p class="text-sm text-gray-600" x-text="toast.message"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="bg-white shadow-sm">
+    <div class="container mx-auto px-4 py-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center space-x-6">
+          <a href="javascript:void(0)" class="flex items-center" @click="switchPanel('customer')">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-indigo-600" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M10 2a2 2 0 00-2 2v1H7a2 2 0 00-2 2v1H4a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2v-8a2 2 0 00-2-2h-1V7a2 2 0 00-2-2h-1V4a2 2 0 00-2-2h-1zm1 7a1 1 0 00-1 1v.01a1 1 0 002 0V10a1 1 0 00-1-1zM5 8h10v8H5V8z" clip-rule="evenodd" />
+            </svg>
+            <span class="ml-2 text-xl font-bold text-indigo-600">MagicShop</span>
+          </a>
+          <nav class="hidden md:flex space-x-4">
+            <a href="javascript:void(0)" class="px-2 py-1 text-sm rounded-md hover:bg-gray-100" @click="switchPanel('customer')">Shop</a>
+            <a href="javascript:void(0)" class="px-2 py-1 text-sm rounded-md hover:bg-gray-100" @click="activePage = 'customer-orders'">My Orders</a>
+            <a href="javascript:void(0)" class="px-2 py-1 text-sm rounded-md hover:bg-gray-100" @click="activePage = 'customer-support'">Support</a>
+          </nav>
+        </div>
+        
+        <div class="flex items-center space-x-4">
+          <div class="relative" x-show="currentPanel === 'customer'">
+            <input type="text" placeholder="Search products..." class="pl-8 pr-4 py-2 w-48 md:w-64 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <i class="fas fa-search absolute left-3 top-2.5 text-gray-400"></i>
+          </div>
+          
+          <div class="relative" x-show="currentPanel === 'customer'">
+            <button class="text-gray-600 hover:text-indigo-600 focus:outline-none" @click="toggleCart()">
+              <i class="fas fa-shopping-cart text-xl"></i>
+              <span x-show="cart.items.length > 0" class="absolute -top-2 -right-2 bg-indigo-600 text-white text-xs font-bold rounded-full h-5 w-5 flex items-center justify-center" x-text="cart.items.length"></span>
+            </button>
+          </div>
+          
+          <div class="relative" x-data="{ userMenuOpen: false }">
+            <button class="flex items-center space-x-2 focus:outline-none" @click="userMenuOpen = !userMenuOpen">
+              <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center">
+                <span class="text-sm font-medium text-indigo-700" x-text="user.initials"></span>
+              </div>
+              <span class="hidden md:inline text-sm font-medium" x-text="user.name"></span>
+              <i class="fas fa-chevron-down text-xs text-gray-500"></i>
+            </button>
+            
+            <div x-show="userMenuOpen" @click.away="userMenuOpen = false" class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg z-10 scale-in" x-cloak>
+              <div class="py-1">
+                <div class="px-4 py-2 border-b">
+                  <p class="text-sm font-medium" x-text="user.name"></p>
+                  <p class="text-xs text-gray-500" x-text="user.email"></p>
+                </div>
+                
+                <a href="javascript:void(0)" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" @click="userMenuOpen = false; switchPanel('customer')">Customer Panel</a>
+                <a href="javascript:void(0)" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" @click="userMenuOpen = false; switchPanel('admin')">Admin Panel</a>
+                <a href="javascript:void(0)" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100" @click="logout()">Sign Out</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="container mx-auto px-4 py-6">
+    <!-- Customer Panel -->
+    <div x-show="currentPanel === 'customer'" x-cloak>
+      <!-- Product Catalog -->
+      <div x-show="activePage === 'customer-catalog'" class="fade-in">
+        <div class="flex flex-wrap md:flex-nowrap">
+          <!-- Filters Sidebar -->
+          <div class="w-full md:w-64 md:mr-8 mb-6 md:mb-0">
+            <div class="bg-white rounded-lg shadow p-4">
+              <h3 class="font-semibold text-lg mb-4">Filters</h3>
+              
+              <div class="mb-4">
+                <h4 class="font-medium text-sm mb-2">Categories</h4>
+                <div class="space-y-1">
+                  <div class="flex items-center">
+                    <input type="checkbox" id="cat-all" class="rounded text-indigo-600 focus:ring-indigo-500" checked>
+                    <label for="cat-all" class="ml-2 text-sm">All Categories</label>
+                  </div>
+                  <div class="flex items-center">
+                    <input type="checkbox" id="cat-electronics" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <label for="cat-electronics" class="ml-2 text-sm">Electronics</label>
+                  </div>
+                  <div class="flex items-center">
+                    <input type="checkbox" id="cat-clothing" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <label for="cat-clothing" class="ml-2 text-sm">Clothing</label>
+                  </div>
+                  <div class="flex items-center">
+                    <input type="checkbox" id="cat-home" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <label for="cat-home" class="ml-2 text-sm">Home & Garden</label>
+                  </div>
+                  <div class="flex items-center">
+                    <input type="checkbox" id="cat-sports" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <label for="cat-sports" class="ml-2 text-sm">Sports & Outdoors</label>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="mb-4">
+                <h4 class="font-medium text-sm mb-2">Price Range</h4>
+                <div class="space-y-2">
+                  <div class="flex items-center space-x-2">
+                    <input type="number" placeholder="Min" class="w-full p-2 text-sm border rounded focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <span>-</span>
+                    <input type="number" placeholder="Max" class="w-full p-2 text-sm border rounded focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  </div>
+                  <button class="bg-gray-100 text-gray-800 text-sm py-1 px-3 rounded hover:bg-gray-200 focus:outline-none">Apply</button>
+                </div>
+              </div>
+              
+              <div>
+                <h4 class="font-medium text-sm mb-2">Rating</h4>
+                <div class="space-y-1">
+                  <div class="flex items-center">
+                    <input type="checkbox" id="rate-5" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <label for="rate-5" class="ml-2 text-sm flex items-center">
+                      <span class="text-yellow-400">★★★★★</span>
+                    </label>
+                  </div>
+                  <div class="flex items-center">
+                    <input type="checkbox" id="rate-4" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <label for="rate-4" class="ml-2 text-sm flex items-center">
+                      <span class="text-yellow-400">★★★★</span><span class="text-gray-300">★</span>
+                    </label>
+                  </div>
+                  <div class="flex items-center">
+                    <input type="checkbox" id="rate-3" class="rounded text-indigo-600 focus:ring-indigo-500">
+                    <label for="rate-3" class="ml-2 text-sm flex items-center">
+                      <span class="text-yellow-400">★★★</span><span class="text-gray-300">★★</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Products Grid -->
+          <div class="flex-1">
+            <div class="flex justify-between items-center mb-6">
+              <h2 class="text-2xl font-bold">Featured Products</h2>
+              <div class="flex items-center">
+                <label class="mr-2 text-sm">Sort by:</label>
+                <select class="border rounded p-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option>Relevance</option>
+                  <option>Price: Low to High</option>
+                  <option>Price: High to Low</option>
+                  <option>Customer Rating</option>
+                  <option>Newest</option>
+                </select>
+              </div>
+            </div>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              <!-- Product Card 1 -->
+              <div class="product-card bg-white rounded-lg shadow overflow-hidden">
+                <img src="https://cdn.pixabay.com/photo/2020/05/26/09/32/product-5222398_960_720.jpg" alt="Wireless Headphones" class="w-full h-48 object-cover">
+                <div class="p-4">
+                  <h3 class="font-semibold text-lg">Wireless Headphones</h3>
+                  <div class="flex items-center mt-1">
+                    <div class="text-yellow-400 text-sm">★★★★★</div>
+                    <span class="text-gray-500 text-xs ml-1">(42)</span>
+                  </div>
+                  <div class="mt-2 text-lg font-bold text-indigo-600">$129.99</div>
+                  <button class="mt-3 w-full bg-indigo-600 text-white py-2 rounded-md hover:bg-indigo-700 transition" @click="addToCart({id: 1, name: 'Wireless Headphones', price: 129.99, image: 'https://cdn.pixabay.com/photo/2020/05/26/09/32/product-5222398_960_720.jpg', quantity: 1})">
+                    Add to Cart
+                  </button>
+                </div>
+              </div>
+              
+              <!-- Product Card 2 -->
+              <div class="product-card bg-white rounded-lg shadow overflow-hidden">
+                <img src="https://cdn.pixabay.com/photo/2017/01/22/12/07/imac-1999636_960_720.png" alt="Laptop Pro" class="w-full h-48 object-cover">
+                <div class="p-4">
+                  <h3 class="font-semibold text-lg">Laptop Pro</h3>
+                  <div class="flex items-center mt-1">
+                    <div class="text-yellow-400 text-sm">★★★★<span class="text-gray-300">★</span></div>
+                    <span class="text-gray-500 text-xs ml-1">(28)</span>
+                  </div>
+                  <div class="mt-2 text-lg font-bold text-indigo-600">$1,299.99</div>
+                  <button class="mt-3 w-full bg-indigo-600 text-white py-2 rounded-md hover:bg-indigo-700 transition" @click="addToCart({id: 2, name: 'Laptop Pro', price: 1299.99, image: 'https://cdn.pixabay.com/photo/2017/01/22/12/07/imac-1999636_960_720.png', quantity: 1})">
+                    Add to Cart
+                  </button>
+                </div>
+              </div>
+              
+              <!-- Product Card 3 -->
+              <div class="product-card bg-white rounded-lg shadow overflow-hidden">
+                <img src="https://cdn.pixabay.com/photo/2014/07/31/23/49/guitarist-407212_960_720.jpg" alt="Electric Guitar" class="w-full h-48 object-cover">
+                <div class="p-4">
+                  <h3 class="font-semibold text-lg">Electric Guitar</h3>
+                  <div class="flex items-center mt-1">
+                    <div class="text-yellow-400 text-sm">★★★★★</div>
+                    <span class="text-gray-500 text-xs ml-1">(16)</span>
+                  </div>
+                  <div class="mt-2 text-lg font-bold text-indigo-600">$499.99</div>
+                  <button class="mt-3 w-full bg-indigo-600 text-white py-2 rounded-md hover:bg-indigo-700 transition" @click="addToCart({id: 3, name: 'Electric Guitar', price: 499.99, image: 'https://cdn.pixabay.com/photo/2014/07/31/23/49/guitarist-407212_960_720.jpg', quantity: 1})">
+                    Add to Cart
+                  </button>
+                </div>
+              </div>
+              
+              <!-- Product Card 4 -->
+              <div class="product-card bg-white rounded-lg shadow overflow-hidden">
+                <img src="https://cdn.pixabay.com/photo/2017/12/09/08/18/camera-3007729_960_720.jpg" alt="Digital Camera" class="w-full h-48 object-cover">
+                <div class="p-4">
+                  <h3 class="font-semibold text-lg">Digital Camera</h3>
+                  <div class="flex items-center mt-1">
+                    <div class="text-yellow-400 text-sm">★★★★<span class="text-gray-300">★</span></div>
+                    <span class="text-gray-500 text-xs ml-1">(37)</span>
+                  </div>
+                  <div class="mt-2 text-lg font-bold text-indigo-600">$849.99</div>
+                  <button class="mt-3 w-full bg-indigo-600 text-white py-2 rounded-md hover:bg-indigo-700 transition" @click="addToCart({id: 4, name: 'Digital Camera', price: 849.99, image: 'https://cdn.pixabay.com/photo/2017/12/09/08/18/camera-3007729_960_720.jpg', quantity: 1})">
+                    Add to Cart
+                  </button>
+                </div>
+              </div>
+              
+              <!-- Product Card 5 -->
+              <div class="product-card bg-white rounded-lg shadow overflow-hidden">
+                <img src="https://cdn.pixabay.com/photo/2016/11/19/18/06/feet-1840619_960_720.jpg" alt="Running Shoes" class="w-full h-48 object-cover">
+                <div class="p-4">
+                  <h3 class="font-semibold text-lg">Running Shoes</h3>
+                  <div class="flex items-center mt-1">
+                    <div class="text-yellow-400 text-sm">★★★★★</div>
+                    <span class="text-gray-500 text-xs ml-1">(52)</span>
+                  </div>
+                  <div class="mt-2 text-lg font-bold text-indigo-600">$119.99</div>
+                  <button class="mt-3 w-full bg-indigo-600 text-white py-2 rounded-md hover:bg-indigo-700 transition" @click="addToCart({id: 5, name: 'Running Shoes', price: 119.99, image: 'https://cdn.pixabay.com/photo/2016/11/19/18/06/feet-1840619_960_720.jpg', quantity: 1})">
+                    Add to Cart
+                  </button>
+                </div>
+              </div>
+              
+              <!-- Product Card 6 -->
+              <div class="product-card bg-white rounded-lg shadow overflow-hidden">
+                <img src="https://cdn.pixabay.com/photo/2016/11/19/15/32/laptop-1839876_960_720.jpg" alt="Smart Watch" class="w-full h-48 object-cover">
+                <div class="p-4">
+                  <h3 class="font-semibold text-lg">Smart Watch</h3>
+                  <div class="flex items-center mt-1">
+                    <div class="text-yellow-400 text-sm">★★★★<span class="text-gray-300">★</span></div>
+                    <span class="text-gray-500 text-xs ml-1">(19)</span>
+                  </div>
+                  <div class="mt-2 text-lg font-bold text-indigo-600">$249.99</div>
+                  <button class="mt-3 w-full bg-indigo-600 text-white py-2 rounded-md hover:bg-indigo-700 transition" @click="addToCart({id: 6, name: 'Smart Watch', price: 249.99, image: 'https://cdn.pixabay.com/photo/2016/11/19/15/32/laptop-1839876_960_720.jpg', quantity: 1})">
+                    Add to Cart
+                  </button>
+                </div>
+              </div>
+            </div>
+            
+            <div class="mt-8 flex justify-center">
+              <nav class="inline-flex rounded-md shadow">
+                <a href="javascript:void(0)" class="py-2 px-4 rounded-l-md bg-white border border-gray-300 text-sm font-medium text-gray-500 hover:bg-gray-50">Previous</a>
+                <a href="javascript:void(0)" class="py-2 px-4 bg-indigo-50 border border-indigo-500 text-sm font-medium text-indigo-600">1</a>
+                <a href="javascript:void(0)" class="py-2 px-4 bg-white border border-gray-300 text-sm font-medium text-gray-500 hover:bg-gray-50">2</a>
+                <a href="javascript:void(0)" class="py-2 px-4 bg-white border border-gray-300 text-sm font-medium text-gray-500 hover:bg-gray-50">3</a>
+                <a href="javascript:void(0)" class="py-2 px-4 rounded-r-md bg-white border border-gray-300 text-sm font-medium text-gray-500 hover:bg-gray-50">Next</a>
+              </nav>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Customer Order History -->
+      <div x-show="activePage === 'customer-orders'" class="fade-in">
+        <h2 class="text-2xl font-bold mb-6">My Orders</h2>
+        <div class="bg-white shadow rounded-lg overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full">
+              <thead>
+                <tr class="bg-gray-50">
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                  <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-200">
+                <tr>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ORD-2025-1234</td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 15, 2025</td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$1,429.98</td>
+                  <td class="px-6 py-4 whitespace-nowrap">
+                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">Delivered</span>
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <button class="text-indigo-600 hover:text-indigo-900 mr-2">View Details</button>
+                    <button class="text-indigo-600 hover:text-indigo-900">Track</button>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ORD-2025-1201</td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Mar 28, 2025</td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$619.98</td>
+                  <td class="px-6 py-4 whitespace-nowrap">
+                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-yellow-100 text-yellow-800">Shipped</span>
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <button class="text-indigo-600 hover:text-indigo-900 mr-2">View Details</button>
+                    <button class="text-indigo-600 hover:text-indigo-900">Track</button>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ORD-2025-1198</td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Feb 14, 2025</td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$849.99</td>
+                  <td class="px-6 py-4 whitespace-nowrap">
+                    <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800">Delivered</span>
+                  </td>
+                  <td class="px-6 py-4 whitespace-nowrap text-sm">
+                    <button class="text-indigo-600 hover:text-indigo-900 mr-2">View Details</button>
+                    <button class="text-gray-400 cursor-not-allowed">Track</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Customer Support -->
+      <div x-show="activePage === 'customer-support'" class="fade-in">
+        <h2 class="text-2xl font-bold mb-6">Support & Help</h2>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-white shadow rounded-lg p-6">
+            <h3 class="text-lg font-semibold mb-4">Create Support Ticket</h3>
+            <form>
+              <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Subject</label>
+                <input type="text" class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Brief description of your issue">
+              </div>
+              <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                <select class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option>Order Issue</option>
+                  <option>Product Information</option>
+                  <option>Shipping & Delivery</option>
+                  <option>Returns & Refunds</option>
+                  <option>Technical Support</option>
+                  <option>Other</option>
+                </select>
+              </div>
+              <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <textarea rows="4" class="w-full p-2 border rounded focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Please provide as much detail as possible"></textarea>
+              </div>
+              <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Attachments (optional)</label>
+                <input type="file" class="w-full p-2 border rounded text-sm">
+              </div>
+              <button type="submit" class="w-full bg-indigo-600 text-white py-2 rounded hover:bg-indigo-700 transition">Submit Ticket</button>
+            </form>
+          </div>
+          
+          <div>
+            <div class="bg-white shadow rounded-lg p-6 mb-6">
+              <h3 class="text-lg font-semibold mb-4">My Support Tickets</h3>
+              <div class="space-y-4">
+                <div class="border rounded p-4">
+                  <div class="flex justify-between">
+                    <h4 class="font-medium">Order Delivery Delay</h4>
+                    <span class="px-2 py-1 text-xs rounded bg-yellow-100 text-yellow-800">In Progress</span>
+                  </div>
+                  <p class="text-sm text-gray-600 mt-1">Ticket #ST-4582 • Created 2 days ago</p>
+                  <button class="mt-2 text-sm text-indigo-600 hover:text-indigo-800">View Details</button>
+                </div>
+                <div class="border rounded p-4">
+                  <div class="flex justify-between">
+                    <h4 class="font-medium">Product Return Request</h4>
+                    <span class="px-2 py-1 text-xs rounded bg-green-100 text-green-800">Resolved</span>
+                  </div>
+                  <p class="text-sm text-gray-600 mt-1">Ticket #ST-4498 • Created 2 weeks ago</p>
+                  <button class="mt-2 text-sm text-indigo-600 hover:text-indigo-800">View Details</button>
+                </div>
+              </div>
+            </div>
+            
+            <div class="bg-white shadow rounded-lg p-6">
+              <h3 class="text-lg font-semibold mb-4">Frequently Asked Questions</h3>
+              <div class="space-y-3">
+                <div>
+                  <h4 class="font-medium text-indigo-700 mb-1">How do I track my order?</h4>
+                  <p class="text-sm text-gray-600">You can track your order in the "My Orders" section. Click on the "Track" button next to your order to see its current status and location.</p>
+                </div>
+                <div>
+                  <h4 class="font-medium text-indigo-700 mb-1">What is your return policy?</h4>
+                  <p class="text-sm text-gray-600">We offer a 30-day return policy for most items. Products must be in original condition with all packaging and accessories.</p>
+                </div>
+                <div>
+                  <h4 class="font-medium text-indigo-700 mb-1">How long does shipping take?</h4>
+                  <p class="text-sm text-gray-600">Standard shipping typically takes 3-5 business days. Express shipping options are available at checkout for faster delivery.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Admin Panel -->
+    <div x-show="currentPanel === 'admin'" x-cloak>
+      <div class="flex flex-wrap md:flex-nowrap">
+        <!-- Admin Sidebar -->
+        <div class="w-full md:w-64 md:mr-8 mb-6 md:mb-0">
+          <div class="bg-white rounded-lg shadow">
+            <div class="p-4 border-b">
+              <h3 class="font-semibold text-lg">Admin Dashboard</h3>
+            </div>
+            <nav class="p-2">
+              <a href="javascript:void(0)" @click="activePage = 'admin-dashboard'" class="flex items-center px-4 py-2 rounded-md text-sm mb-1" :class="{'bg-indigo-50 text-indigo-700': activePage === 'admin-dashboard', 'hover:bg-gray-50': activePage !== 'admin-dashboard'}">
+                <i class="fas fa-chart-line w-5 h-5 mr-3"></i>
+                <span>Dashboard</span>
+              </a>
+              <a href="javascript:void(0)" @click="activePage = 'admin-products'" class="flex items-center px-4 py-2 rounded-md text-sm mb-1" :class="{'bg-indigo-50 text-indigo-700': activePage === 'admin-products', 'hover:bg-gray-50': activePage !== 'admin-products'}">
+                <i class="fas fa-box w-5 h-5 mr-3"></i>
+                <span>Products</span>
+              </a>
+              <a href="javascript:void(0)" @click="activePage = 'admin-orders'" class="flex items-center px-4 py-2 rounded-md text-sm mb-1" :class="{'bg-indigo-50 text-indigo-700': activePage === 'admin-orders', 'hover:bg-gray-50': activePage !== 'admin-orders'}">
+                <i class="fas fa-shopping-cart w-5 h-5 mr-3"></i>
+                <span>Orders</span>
+              </a>
+              <a href="javascript:void(0)" @click="activePage = 'admin-inventory'" class="flex items-center px-4 py-2 rounded-md text-sm mb-1" :class="{'bg-indigo-50 text-indigo-700': activePage === 'admin-inventory', 'hover:bg-gray-50': activePage !== 'admin-inventory'}">
+                <i class="fas fa-warehouse w-5 h-5 mr-3"></i>
+                <span>Inventory</span>
+              </a>
+              <a href="javascript:void(0)" @click="activePage = 'admin-customers'" class="flex items-center px-4 py-2 rounded-md text-sm mb-1" :class="{'bg-indigo-50 text-indigo-700': activePage === 'admin-customers', 'hover:bg-gray-50': activePage !== 'admin-customers'}">
+                <i class="fas fa-users w-5 h-5 mr-3"></i>
+                <span>Customers</span>
+              </a>
+              <a href="javascript:void(0)" @click="activePage = 'admin-analytics'" class="flex items-center px-4 py-2 rounded-md text-sm mb-1" :class="{'bg-indigo-50 text-indigo-700': activePage === 'admin-analytics', 'hover:bg-gray-50': activePage !== 'admin-analytics'}">
+                <i class="fas fa-chart-bar w-5 h-5 mr-3"></i>
+                <span>Analytics</span>
+              </a>
+              <a href="javascript:void(0)" @click="activePage = 'admin-tickets'" class="flex items-center px-4 py-2 rounded-md text-sm mb-1" :class="{'bg-indigo-50 text-indigo-700': activePage === 'admin-tickets', 'hover:bg-gray-50': activePage !== 'admin-tickets'}">
+                <i class="fas fa-ticket-alt w-5 h-5 mr-3"></i>
+                <span>Support Tickets</span>
+              </a>
+              <a href="javascript:void(0)" @click="activePage = 'admin-settings'" class="flex items-center px-4 py-2 rounded-md text-sm mb-1" :class="{'bg-indigo-50 text-indigo-700': activePage === 'admin-settings', 'hover:bg-gray-50': activePage !== 'admin-settings'}">
+                <i class="fas fa-cog w-5 h-5 mr-3"></i>
+                <span>Settings</span>
+              </a>
+            </nav>
+          </div>
+        </div>
+        
+        <!-- Admin Content -->
+        <div class="flex-1">
+          <!-- Dashboard -->
+          <div x-show="activePage === 'admin-dashboard'" class="fade-in">
+            <h2 class="text-2xl font-bold mb-6">Dashboard Overview</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-indigo-100 text-indigo-600">
+                    <i class="fas fa-shopping-cart"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Total Orders</p>
+                    <p class="text-2xl font-semibold">1,283</p>
+                  </div>
+                </div>
+                <div class="mt-4 text-sm text-green-600 flex items-center">
+                  <i class="fas fa-arrow-up mr-1"></i>
+                  <span>12.5% from last month</span>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-green-100 text-green-600">
+                    <i class="fas fa-dollar-sign"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Revenue</p>
+                    <p class="text-2xl font-semibold">$24,583</p>
+                  </div>
+                </div>
+                <div class="mt-4 text-sm text-green-600 flex items-center">
+                  <i class="fas fa-arrow-up mr-1"></i>
+                  <span>8.2% from last month</span>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-yellow-100 text-yellow-600">
+                    <i class="fas fa-users"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">New Customers</p>
+                    <p class="text-2xl font-semibold">328</p>
+                  </div>
+                </div>
+                <div class="mt-4 text-sm text-green-600 flex items-center">
+                  <i class="fas fa-arrow-up mr-1"></i>
+                  <span>5.3% from last month</span>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-red-100 text-red-600">
+                    <i class="fas fa-boxes"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Low Stock Items</p>
+                    <p class="text-2xl font-semibold">12</p>
+                  </div>
+                </div>
+                <div class="mt-4 text-sm text-red-600 flex items-center">
+                  <i class="fas fa-exclamation-circle mr-1"></i>
+                  <span>Needs attention</span>
+                </div>
+              </div>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+              <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="font-semibold text-lg mb-4">Sales Overview</h3>
+                <canvas id="salesChart" height="240"></canvas>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="font-semibold text-lg mb-4">Top Products</h3>
+                <div class="space-y-4">
+                  <div class="flex items-center">
+                    <img src="https://cdn.pixabay.com/photo/2020/05/26/09/32/product-5222398_960_720.jpg" class="w-12 h-12 object-cover rounded" alt="Wireless Headphones">
+                    <div class="ml-4 flex-1">
+                      <div class="flex justify-between">
+                        <p class="font-medium">Wireless Headphones</p>
+                        <p class="font-semibold text-indigo-600">$129.99</p>
+                      </div>
+                      <div class="w-full bg-gray-200 rounded-full h-2 mt-2">
+                        <div class="bg-indigo-600 h-2 rounded-full" style="width: 80%"></div>
+                      </div>
+                      <p class="text-xs text-gray-500 mt-1">186 units sold</p>
+                    </div>
+                  </div>
+                  
+                  <div class="flex items-center">
+                    <img src="https://cdn.pixabay.com/photo/2017/12/09/08/18/camera-3007729_960_720.jpg" class="w-12 h-12 object-cover rounded" alt="Digital Camera">
+                    <div class="ml-4 flex-1">
+                      <div class="flex justify-between">
+                        <p class="font-medium">Digital Camera</p>
+                        <p class="font-semibold text-indigo-600">$849.99</p>
+                      </div>
+                      <div class="w-full bg-gray-200 rounded-full h-2 mt-2">
+                        <div class="bg-indigo-600 h-2 rounded-full" style="width: 65%"></div>
+                      </div>
+                      <p class="text-xs text-gray-500 mt-1">124 units sold</p>
+                    </div>
+                  </div>
+                  
+                  <div class="flex items-center">
+                    <img src="https://cdn.pixabay.com/photo/2017/01/22/12/07/imac-1999636_960_720.png" class="w-12 h-12 object-cover rounded" alt="Laptop Pro">
+                    <div class="ml-4 flex-1">
+                      <div class="flex justify-between">
+                        <p class="font-medium">Laptop Pro</p>
+                        <p class="font-semibold text-indigo-600">$1,299.99</p>
+                      </div>
+                      <div class="w-full bg-gray-200 rounded-full h-2 mt-2">
+                        <div class="bg-indigo-600 h-2 rounded-full" style="width: 55%"></div>
+                      </div>
+                      <p class="text-xs text-gray-500 mt-1">98 units sold</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex justify-between items-center mb-4">
+                  <h3 class="font-semibold text-lg">Recent Orders</h3>
+                  <a href="javascript:void(0)" class="text-sm text-indigo-600 hover:text-indigo-800" @click="activePage = 'admin-orders'">View All</a>
+                </div>
+                <div class="space-y-4">
+                  <div class="border-b pb-3">
+                    <div class="flex justify-between items-start">
+                      <div>
+                        <p class="font-medium">#ORD-2025-1241</p>
+                        <p class="text-sm text-gray-500">5 hours ago</p>
+                      </div>
+                      <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">Paid</span>
+                    </div>
+                    <div class="flex mt-2">
+                      <p class="text-sm">John Smith</p>
+                      <span class="mx-2 text-gray-300">•</span>
+                      <p class="text-sm font-medium">$329.98</p>
+                    </div>
+                  </div>
+                  
+                  <div class="border-b pb-3">
+                    <div class="flex justify-between items-start">
+                      <div>
+                        <p class="font-medium">#ORD-2025-1240</p>
+                        <p class="text-sm text-gray-500">12 hours ago</p>
+                      </div>
+                      <span class="px-2 py-1 text-xs rounded-full bg-yellow-100 text-yellow-800">Processing</span>
+                    </div>
+                    <div class="flex mt-2">
+                      <p class="text-sm">Sarah Johnson</p>
+                      <span class="mx-2 text-gray-300">•</span>
+                      <p class="text-sm font-medium">$1,299.99</p>
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <div class="flex justify-between items-start">
+                      <div>
+                        <p class="font-medium">#ORD-2025-1239</p>
+                        <p class="text-sm text-gray-500">Yesterday</p>
+                      </div>
+                      <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">Shipped</span>
+                    </div>
+                    <div class="flex mt-2">
+                      <p class="text-sm">Michael Brown</p>
+                      <span class="mx-2 text-gray-300">•</span>
+                      <p class="text-sm font-medium">$619.98</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex justify-between items-center mb-4">
+                  <h3 class="font-semibold text-lg">Recent Support Tickets</h3>
+                  <a href="javascript:void(0)" class="text-sm text-indigo-600 hover:text-indigo-800" @click="activePage = 'admin-tickets'">View All</a>
+                </div>
+                <div class="space-y-4">
+                  <div class="border-b pb-3">
+                    <div class="flex justify-between items-start">
+                      <div>
+                        <p class="font-medium">Order Delivery Delay</p>
+                        <p class="text-sm text-gray-500">Emma Wilson • 3 hours ago</p>
+                      </div>
+                      <span class="px-2 py-1 text-xs rounded-full bg-yellow-100 text-yellow-800">Pending</span>
+                    </div>
+                    <p class="text-sm text-gray-600 mt-1 line-clamp-2">I ordered #ORD-2025-1198 last week and it's still not here despite the delivery estimate of 2-3 days...</p>
+                  </div>
+                  
+                  <div class="border-b pb-3">
+                    <div class="flex justify-between items-start">
+                      <div>
+                        <p class="font-medium">Defective Product</p>
+                        <p class="text-sm text-gray-500">James Lee • Yesterday</p>
+                      </div>
+                      <span class="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-800">In Progress</span>
+                    </div>
+                    <p class="text-sm text-gray-600 mt-1 line-clamp-2">The headphones I received have an issue with the right speaker. I'd like to request a replacement...</p>
+                  </div>
+                  
+                  <div>
+                    <div class="flex justify-between items-start">
+                      <div>
+                        <p class="font-medium">Return Request</p>
+                        <p class="text-sm text-gray-500">Alex Martin • 2 days ago</p>
+                      </div>
+                      <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">Resolved</span>
+                    </div>
+                    <p class="text-sm text-gray-600 mt-1 line-clamp-2">I need to return the laptop I purchased as it doesn't meet my requirements. Please advise on the return process...</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Products Management -->
+          <div x-show="activePage === 'admin-products'" class="fade-in">
+            <div class="flex justify-between items-center mb-6">
+              <h2 class="text-2xl font-bold">Products Management</h2>
+              <button class="bg-indigo-600 text-white px-4 py-2 rounded-md hover:bg-indigo-700 transition flex items-center" @click="showModal = true; modalType = 'product-add'">
+                <i class="fas fa-plus mr-2"></i> Add Product
+              </button>
+            </div>
+            
+            <div class="bg-white shadow rounded-lg overflow-hidden">
+              <div class="p-4 border-b flex flex-wrap items-center justify-between">
+                <div class="flex items-center space-x-2 mb-2 sm:mb-0">
+                  <input type="text" placeholder="Search products..." class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <button class="bg-gray-100 px-3 py-2 rounded-md text-sm hover:bg-gray-200">
+                    <i class="fas fa-search"></i>
+                  </button>
+                </div>
+                
+                <div class="flex items-center space-x-2">
+                  <select class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option>All Categories</option>
+                    <option>Electronics</option>
+                    <option>Clothing</option>
+                    <option>Home & Garden</option>
+                    <option>Sports & Outdoors</option>
+                  </select>
+                  
+                  <select class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option>All Status</option>
+                    <option>In Stock</option>
+                    <option>Out of Stock</option>
+                    <option>Low Stock</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div class="overflow-x-auto">
+                <table class="w-full">
+                  <thead>
+                    <tr class="bg-gray-50">
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-200">
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                          <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                            <img src="https://cdn.pixabay.com/photo/2020/05/26/09/32/product-5222398_960_720.jpg" class="h-full w-full object-cover" alt="Wireless Headphones">
+                          </div>
+                          <div class="ml-4">
+                            <div class="text-sm font-medium text-gray-900">Wireless Headphones</div>
+                            <div class="text-sm text-gray-500">Premium noise cancelling</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">WH-1000XM5</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Electronics</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$129.99</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">32</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">In Stock</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <div class="flex space-x-2">
+                          <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'product-edit'">
+                            <i class="fas fa-edit"></i>
+                          </button>
+                          <button class="text-red-600 hover:text-red-900" @click="showModal = true; modalType = 'product-delete'">
+                            <i class="fas fa-trash-alt"></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                          <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                            <img src="https://cdn.pixabay.com/photo/2017/01/22/12/07/imac-1999636_960_720.png" class="h-full w-full object-cover" alt="Laptop Pro">
+                          </div>
+                          <div class="ml-4">
+                            <div class="text-sm font-medium text-gray-900">Laptop Pro</div>
+                            <div class="text-sm text-gray-500">13-inch, 512GB SSD</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">LPT-PRO-13</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Electronics</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$1,299.99</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">8</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-yellow-100 text-yellow-800">Low Stock</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <div class="flex space-x-2">
+                          <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'product-edit'">
+                            <i class="fas fa-edit"></i>
+                          </button>
+                          <button class="text-red-600 hover:text-red-900" @click="showModal = true; modalType = 'product-delete'">
+                            <i class="fas fa-trash-alt"></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                          <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                            <img src="https://cdn.pixabay.com/photo/2014/07/31/23/49/guitarist-407212_960_720.jpg" class="h-full w-full object-cover" alt="Electric Guitar">
+                          </div>
+                          <div class="ml-4">
+                            <div class="text-sm font-medium text-gray-900">Electric Guitar</div>
+                            <div class="text-sm text-gray-500">Professional series</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">EG-PRO-22</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Musical Instruments</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$499.99</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">15</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">In Stock</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <div class="flex space-x-2">
+                          <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'product-edit'">
+                            <i class="fas fa-edit"></i>
+                          </button>
+                          <button class="text-red-600 hover:text-red-900" @click="showModal = true; modalType = 'product-delete'">
+                            <i class="fas fa-trash-alt"></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                          <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                            <img src="https://cdn.pixabay.com/photo/2016/11/19/15/32/laptop-1839876_960_720.jpg" class="h-full w-full object-cover" alt="Smart Watch">
+                          </div>
+                          <div class="ml-4">
+                            <div class="text-sm font-medium text-gray-900">Smart Watch</div>
+                            <div class="text-sm text-gray-500">GPS + Cellular</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">SW-GPS-44</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Electronics</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$249.99</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">0</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-red-100 text-red-800">Out of Stock</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <div class="flex space-x-2">
+                          <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'product-edit'">
+                            <i class="fas fa-edit"></i>
+                          </button>
+                          <button class="text-red-600 hover:text-red-900" @click="showModal = true; modalType = 'product-delete'">
+                            <i class="fas fa-trash-alt"></i>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              
+              <div class="p-4 border-t flex items-center justify-between">
+                <div class="text-sm text-gray-500">
+                  Showing 1 to 4 of 42 products
+                </div>
+                
+                <div class="flex space-x-1">
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">Previous</button>
+                  <button class="px-3 py-1 border rounded-md text-sm bg-indigo-50 text-indigo-600 border-indigo-500">1</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">2</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">3</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">Next</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Orders Management -->
+          <div x-show="activePage === 'admin-orders'" class="fade-in">
+            <h2 class="text-2xl font-bold mb-6">Orders Management</h2>
+            
+            <div class="bg-white shadow rounded-lg overflow-hidden">
+              <div class="p-4 border-b flex flex-wrap items-center justify-between">
+                <div class="flex items-center space-x-2 mb-2 sm:mb-0">
+                  <input type="text" placeholder="Search orders..." class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <button class="bg-gray-100 px-3 py-2 rounded-md text-sm hover:bg-gray-200">
+                    <i class="fas fa-search"></i>
+                  </button>
+                </div>
+                
+                <div class="flex items-center space-x-2">
+                  <select class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option>All Status</option>
+                    <option>Processing</option>
+                    <option>Shipped</option>
+                    <option>Delivered</option>
+                    <option>Cancelled</option>
+                  </select>
+                  
+                  <select class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option>All Time</option>
+                    <option>Today</option>
+                    <option>This Week</option>
+                    <option>This Month</option>
+                    <option>Last Month</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div class="overflow-x-auto">
+                <table class="w-full">
+                  <thead>
+                    <tr class="bg-gray-50">
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Order ID</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Payment</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-200">
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ORD-2025-1241</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">John Smith</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 17, 2025</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$329.98</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <select class="border-gray-300 rounded-md text-xs p-1 bg-green-50 text-green-800 border-green-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                          <option selected>Paid</option>
+                          <option>Processing</option>
+                          <option>Shipped</option>
+                          <option>Delivered</option>
+                          <option>Cancelled</option>
+                        </select>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">Completed</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'order-details'">
+                          <i class="fas fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ORD-2025-1240</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Sarah Johnson</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 17, 2025</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$1,299.99</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <select class="border-gray-300 rounded-md text-xs p-1 bg-yellow-50 text-yellow-800 border-yellow-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                          <option>Paid</option>
+                          <option selected>Processing</option>
+                          <option>Shipped</option>
+                          <option>Delivered</option>
+                          <option>Cancelled</option>
+                        </select>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">Completed</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'order-details'">
+                          <i class="fas fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ORD-2025-1239</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Michael Brown</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 16, 2025</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$619.98</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <select class="border-gray-300 rounded-md text-xs p-1 bg-blue-50 text-blue-800 border-blue-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                          <option>Paid</option>
+                          <option>Processing</option>
+                          <option selected>Shipped</option>
+                          <option>Delivered</option>
+                          <option>Cancelled</option>
+                        </select>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">Completed</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'order-details'">
+                          <i class="fas fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ORD-2025-1238</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Emily Wilson</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 15, 2025</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$249.99</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <select class="border-gray-300 rounded-md text-xs p-1 bg-red-50 text-red-800 border-red-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                          <option>Paid</option>
+                          <option>Processing</option>
+                          <option>Shipped</option>
+                          <option>Delivered</option>
+                          <option selected>Cancelled</option>
+                        </select>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-red-100 text-red-800">Refunded</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'order-details'">
+                          <i class="fas fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              
+              <div class="p-4 border-t flex items-center justify-between">
+                <div class="text-sm text-gray-500">
+                  Showing 1 to 4 of 128 orders
+                </div>
+                
+                <div class="flex space-x-1">
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">Previous</button>
+                  <button class="px-3 py-1 border rounded-md text-sm bg-indigo-50 text-indigo-600 border-indigo-500">1</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">2</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">3</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">Next</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Inventory Management -->
+          <div x-show="activePage === 'admin-inventory'" class="fade-in">
+            <h2 class="text-2xl font-bold mb-6">Inventory Management</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-green-100 text-green-600">
+                    <i class="fas fa-boxes"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Total Products</p>
+                    <p class="text-2xl font-semibold">42</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-blue-100 text-blue-600">
+                    <i class="fas fa-box"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">In Stock</p>
+                    <p class="text-2xl font-semibold">28</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-yellow-100 text-yellow-600">
+                    <i class="fas fa-exclamation-triangle"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Low Stock</p>
+                    <p class="text-2xl font-semibold">12</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-red-100 text-red-600">
+                    <i class="fas fa-times-circle"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Out of Stock</p>
+                    <p class="text-2xl font-semibold">2</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div class="bg-white shadow rounded-lg overflow-hidden">
+              <div class="p-4 border-b flex flex-wrap items-center justify-between">
+                <div class="flex items-center space-x-2 mb-2 sm:mb-0">
+                  <input type="text" placeholder="Search inventory..." class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <button class="bg-gray-100 px-3 py-2 rounded-md text-sm hover:bg-gray-200">
+                    <i class="fas fa-search"></i>
+                  </button>
+                </div>
+                
+                <div class="flex items-center space-x-2">
+                  <select class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option>All Categories</option>
+                    <option>Electronics</option>
+                    <option>Clothing</option>
+                    <option>Home & Garden</option>
+                    <option>Sports & Outdoors</option>
+                  </select>
+                  
+                  <button class="bg-indigo-100 text-indigo-700 px-3 py-2 rounded-md text-sm hover:bg-indigo-200">
+                    <i class="fas fa-sync-alt mr-1"></i> Update Stock
+                  </button>
+                </div>
+              </div>
+              
+              <div class="overflow-x-auto">
+                <table class="w-full">
+                  <thead>
+                    <tr class="bg-gray-50">
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Current Stock</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Min. Stock</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-200">
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                          <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                            <img src="https://cdn.pixabay.com/photo/2020/05/26/09/32/product-5222398_960_720.jpg" class="h-full w-full object-cover" alt="Wireless Headphones">
+                          </div>
+                          <div class="ml-4">
+                            <div class="text-sm font-medium text-gray-900">Wireless Headphones</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">WH-1000XM5</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Electronics</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <input type="number" value="32" class="w-16 border rounded p-1 text-sm">
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">10</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">In Stock</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900">
+                          Update
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                          <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                            <img src="https://cdn.pixabay.com/photo/2017/01/22/12/07/imac-1999636_960_720.png" class="h-full w-full object-cover" alt="Laptop Pro">
+                          </div>
+                          <div class="ml-4">
+                            <div class="text-sm font-medium text-gray-900">Laptop Pro</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">LPT-PRO-13</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Electronics</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <input type="number" value="8" class="w-16 border rounded p-1 text-sm">
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">10</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-yellow-100 text-yellow-800">Low Stock</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900">
+                          Update
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                          <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                            <img src="https://cdn.pixabay.com/photo/2014/07/31/23/49/guitarist-407212_960_720.jpg" class="h-full w-full object-cover" alt="Electric Guitar">
+                          </div>
+                          <div class="ml-4">
+                            <div class="text-sm font-medium text-gray-900">Electric Guitar</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">EG-PRO-22</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Musical Instruments</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <input type="number" value="15" class="w-16 border rounded p-1 text-sm">
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">5</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-green-100 text-green-800">In Stock</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900">
+                          Update
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                          <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                            <img src="https://cdn.pixabay.com/photo/2016/11/19/15/32/laptop-1839876_960_720.jpg" class="h-full w-full object-cover" alt="Smart Watch">
+                          </div>
+                          <div class="ml-4">
+                            <div class="text-sm font-medium text-gray-900">Smart Watch</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">SW-GPS-44</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Electronics</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <input type="number" value="0" class="w-16 border rounded p-1 text-sm">
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">10</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs rounded-full bg-red-100 text-red-800">Out of Stock</span>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900">
+                          Update
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              
+              <div class="p-4 border-t flex items-center justify-between">
+                <div class="text-sm text-gray-500">
+                  Showing 1 to 4 of 42 products
+                </div>
+                
+                <div class="flex space-x-1">
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">Previous</button>
+                  <button class="px-3 py-1 border rounded-md text-sm bg-indigo-50 text-indigo-600 border-indigo-500">1</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">2</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">3</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">Next</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Analytics -->
+          <div x-show="activePage === 'admin-analytics'" class="fade-in">
+            <h2 class="text-2xl font-bold mb-6">Analytics Dashboard</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+              <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="font-semibold text-lg mb-4">Sales Overview</h3>
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <p class="text-3xl font-bold">$24,583</p>
+                    <p class="text-sm text-gray-500">Total Sales</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="text-green-600 text-lg font-medium">+12.5%</p>
+                    <p class="text-sm text-gray-500">vs last month</p>
+                  </div>
+                </div>
+                <canvas id="salesTrendChart" height="180"></canvas>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="font-semibold text-lg mb-4">Order Count</h3>
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <p class="text-3xl font-bold">1,283</p>
+                    <p class="text-sm text-gray-500">Total Orders</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="text-green-600 text-lg font-medium">+8.2%</p>
+                    <p class="text-sm text-gray-500">vs last month</p>
+                  </div>
+                </div>
+                <canvas id="ordersTrendChart" height="180"></canvas>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="font-semibold text-lg mb-4">Customer Growth</h3>
+                <div class="flex items-center justify-between mb-4">
+                  <div>
+                    <p class="text-3xl font-bold">328</p>
+                    <p class="text-sm text-gray-500">New Customers</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="text-green-600 text-lg font-medium">+5.3%</p>
+                    <p class="text-sm text-gray-500">vs last month</p>
+                  </div>
+                </div>
+                <canvas id="customersTrendChart" height="180"></canvas>
+              </div>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+              <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="font-semibold text-lg mb-4">Top Products</h3>
+                <canvas id="topProductsChart" height="300"></canvas>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <h3 class="font-semibold text-lg mb-4">Sales by Category</h3>
+                <canvas id="categoriesPieChart" height="300"></canvas>
+              </div>
+            </div>
+            
+            <div class="grid grid-cols-1 gap-6">
+              <div class="bg-white rounded-lg shadow overflow-hidden">
+                <div class="flex justify-between items-center p-6 border-b">
+                  <h3 class="font-semibold text-lg">Sales by Country</h3>
+                  <select class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option>Last 30 Days</option>
+                    <option>Last 60 Days</option>
+                    <option>Last 90 Days</option>
+                  </select>
+                </div>
+                <div class="p-6">
+                  <div class="overflow-x-auto">
+                    <table class="w-full">
+                      <thead>
+                        <tr class="bg-gray-50">
+                          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Country</th>
+                          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Sales</th>
+                          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Orders</th>
+                          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Conversion Rate</th>
+                          <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Growth</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-gray-200">
+                        <tr>
+                          <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                              <div class="text-sm font-medium text-gray-900">United States</div>
+                            </div>
+                          </td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$12,456</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">632</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">4.8%</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <div class="flex items-center">
+                              <i class="fas fa-arrow-up text-green-600 mr-1"></i>
+                              <span class="text-green-600">12%</span>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                              <div class="text-sm font-medium text-gray-900">Canada</div>
+                            </div>
+                          </td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$4,785</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">214</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">3.9%</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <div class="flex items-center">
+                              <i class="fas fa-arrow-up text-green-600 mr-1"></i>
+                              <span class="text-green-600">8%</span>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                              <div class="text-sm font-medium text-gray-900">United Kingdom</div>
+                            </div>
+                          </td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$3,642</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">178</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">4.2%</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <div class="flex items-center">
+                              <i class="fas fa-arrow-up text-green-600 mr-1"></i>
+                              <span class="text-green-600">5%</span>
+                            </div>
+                          </td>
+                        </tr>
+                        <tr>
+                          <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                              <div class="text-sm font-medium text-gray-900">Australia</div>
+                            </div>
+                          </td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">$2,142</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">112</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">3.5%</td>
+                          <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <div class="flex items-center">
+                              <i class="fas fa-arrow-down text-red-600 mr-1"></i>
+                              <span class="text-red-600">2%</span>
+                            </div>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Support Tickets -->
+          <div x-show="activePage === 'admin-tickets'" class="fade-in">
+            <h2 class="text-2xl font-bold mb-6">Support Tickets</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-blue-100 text-blue-600">
+                    <i class="fas fa-ticket-alt"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Total Tickets</p>
+                    <p class="text-2xl font-semibold">128</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-yellow-100 text-yellow-600">
+                    <i class="fas fa-clock"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Pending</p>
+                    <p class="text-2xl font-semibold">23</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-indigo-100 text-indigo-600">
+                    <i class="fas fa-spinner"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">In Progress</p>
+                    <p class="text-2xl font-semibold">15</p>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="bg-white rounded-lg shadow p-6">
+                <div class="flex items-center">
+                  <div class="p-3 rounded-full bg-green-100 text-green-600">
+                    <i class="fas fa-check-circle"></i>
+                  </div>
+                  <div class="ml-4">
+                    <p class="text-sm font-medium text-gray-500">Resolved</p>
+                    <p class="text-2xl font-semibold">90</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div class="bg-white shadow rounded-lg overflow-hidden">
+              <div class="p-4 border-b flex flex-wrap items-center justify-between">
+                <div class="flex items-center space-x-2 mb-2 sm:mb-0">
+                  <input type="text" placeholder="Search tickets..." class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <button class="bg-gray-100 px-3 py-2 rounded-md text-sm hover:bg-gray-200">
+                    <i class="fas fa-search"></i>
+                  </button>
+                </div>
+                
+                <div class="flex items-center space-x-2">
+                  <select class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option>All Status</option>
+                    <option>Pending</option>
+                    <option>In Progress</option>
+                    <option>Resolved</option>
+                    <option>Closed</option>
+                  </select>
+                  
+                  <select class="border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option>All Categories</option>
+                    <option>Order Issue</option>
+                    <option>Product Information</option>
+                    <option>Shipping & Delivery</option>
+                    <option>Returns & Refunds</option>
+                    <option>Technical Support</option>
+                  </select>
+                </div>
+              </div>
+              
+              <div class="overflow-x-auto">
+                <table class="w-full">
+                  <thead>
+                    <tr class="bg-gray-50">
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Subject</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Customer</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+                      <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-gray-200">
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ST-4582</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Order Delivery Delay</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Emma Wilson</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Shipping & Delivery</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 15, 2025</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <select class="border-gray-300 rounded-md text-xs p-1 bg-yellow-50 text-yellow-800 border-yellow-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                          <option selected>Pending</option>
+                          <option>In Progress</option>
+                          <option>Resolved</option>
+                          <option>Closed</option>
+                        </select>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'ticket-details'">
+                          <i class="fas fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ST-4581</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Defective Product</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">James Lee</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Product Information</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 14, 2025</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <select class="border-gray-300 rounded-md text-xs p-1 bg-blue-50 text-blue-800 border-blue-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                          <option>Pending</option>
+                          <option selected>In Progress</option>
+                          <option>Resolved</option>
+                          <option>Closed</option>
+                        </select>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'ticket-details'">
+                          <i class="fas fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ST-4580</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Return Request</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Alex Martin</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Returns & Refunds</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 12, 2025</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <select class="border-gray-300 rounded-md text-xs p-1 bg-green-50 text-green-800 border-green-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                          <option>Pending</option>
+                          <option>In Progress</option>
+                          <option selected>Resolved</option>
+                          <option>Closed</option>
+                        </select>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'ticket-details'">
+                          <i class="fas fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">#ST-4579</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">Account Access Issue</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">David Garcia</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Technical Support</td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">Apr 10, 2025</td>
+                      <td class="px-6 py-4 whitespace-nowrap">
+                        <select class="border-gray-300 rounded-md text-xs p-1 bg-green-50 text-green-800 border-green-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                          <option>Pending</option>
+                          <option>In Progress</option>
+                          <option selected>Resolved</option>
+                          <option>Closed</option>
+                        </select>
+                      </td>
+                      <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        <button class="text-indigo-600 hover:text-indigo-900" @click="showModal = true; modalType = 'ticket-details'">
+                          <i class="fas fa-eye"></i> View
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              
+              <div class="p-4 border-t flex items-center justify-between">
+                <div class="text-sm text-gray-500">
+                  Showing 1 to 4 of 128 tickets
+                </div>
+                
+                <div class="flex space-x-1">
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">Previous</button>
+                  <button class="px-3 py-1 border rounded-md text-sm bg-indigo-50 text-indigo-600 border-indigo-500">1</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">2</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">3</button>
+                  <button class="px-3 py-1 border rounded-md text-sm hover:bg-gray-50">Next</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Shopping Cart Sidebar -->
+  <div class="cart-overlay" :class="{'open': cartOpen}" @click="toggleCart()"></div>
+  <div class="cart-drawer bg-white shadow-xl" :class="{'open': cartOpen}">
+    <div class="h-full flex flex-col">
+      <div class="p-4 border-b flex items-center justify-between">
+        <h2 class="text-lg font-semibold">Your Cart</h2>
+        <button class="text-gray-400 hover:text-gray-600" @click="toggleCart()">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+      
+      <div class="flex-1 overflow-y-auto p-4" x-show="cart.items.length > 0">
+        <div class="space-y-4">
+          <template x-for="(item, index) in cart.items" :key="index">
+            <div class="flex border-b pb-4">
+              <img :src="item.image" class="w-20 h-20 object-cover rounded" :alt="item.name">
+              <div class="ml-3 flex-1">
+                <div class="flex justify-between">
+                  <h3 class="text-sm font-medium" x-text="item.name"></h3>
+                  <button class="text-gray-400 hover:text-red-600" @click="removeFromCart(index)">
+                    <i class="fas fa-trash-alt"></i>
+                  </button>
+                </div>
+                <p class="text-sm text-gray-500 mt-1" x-text="'$' + item.price.toFixed(2)"></p>
+                <div class="flex items-center mt-2">
+                  <button class="bg-gray-100 px-2 py-1 rounded-l" @click="updateCartItemQuantity(index, -1)">-</button>
+                  <input type="number" class="w-12 text-center border-t border-b py-1" x-model="item.quantity" min="1">
+                  <button class="bg-gray-100 px-2 py-1 rounded-r" @click="updateCartItemQuantity(index, 1)">+</button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+      
+      <div class="flex-1 flex items-center justify-center p-4" x-show="cart.items.length === 0">
+        <div class="text-center">
+          <i class="fas fa-shopping-cart text-4xl text-gray-300 mb-3"></i>
+          <p class="text-gray-500">Your cart is empty</p>
+          <button class="mt-4 text-sm text-indigo-600 hover:text-indigo-800" @click="toggleCart()">Continue Shopping</button>
+        </div>
+      </div>
+      
+      <div class="p-4 border-t" x-show="cart.items.length > 0">
+        <div class="mb-4 space-y-2">
+          <div class="flex justify-between">
+            <span class="text-gray-600">Subtotal</span>
+            <span class="font-medium" x-text="'$' + cartSubtotal.toFixed(2)"></span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-gray-600">Shipping</span>
+            <span class="font-medium">$5.00</span>
+          </div>
+          <div class="flex justify-between text-lg font-semibold">
+            <span>Total</span>
+            <span x-text="'$' + (cartSubtotal + 5).toFixed(2)"></span>
+          </div>
+        </div>
+        
+        <button class="w-full bg-indigo-600 text-white py-3 rounded-md hover:bg-indigo-700 transition" @click="activePage = 'checkout'; toggleCart()">
+          Proceed to Checkout
+        </button>
+        
+        <button class="w-full text-indigo-600 bg-white border border-indigo-600 py-2 mt-2 rounded-md hover:bg-indigo-50 transition" @click="toggleCart()">
+          Continue Shopping
+        </button>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Modals -->
+  <div class="modal" :class="{'open': showModal}" @click="closeModal()">
+    <div class="modal-overlay"></div>
+    
+    <!-- Add Product Modal -->
+    <div class="modal-content bg-white rounded-lg shadow-lg w-full max-w-2xl" x-show="modalType === 'product-add'" @click.stop>
+      <div class="p-6 border-b">
+        <h3 class="text-xl font-semibold">Add New Product</h3>
+      </div>
+      <div class="p-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Product Name</label>
+              <input type="text" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">SKU</label>
+              <input type="text" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+              <select class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option>Electronics</option>
+                <option>Clothing</option>
+                <option>Home & Garden</option>
+                <option>Sports & Outdoors</option>
+                <option>Musical Instruments</option>
+              </select>
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Price ($)</label>
+              <input type="number" step="0.01" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+          
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+              <textarea rows="3" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Stock Quantity</label>
+              <input type="number" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Product Image</label>
+              <div class="border-2 border-dashed border-gray-300 rounded-md p-6 text-center">
+                <i class="fas fa-cloud-upload-alt text-3xl text-gray-300 mb-2"></i>
+                <p class="text-sm text-gray-500">Drag and drop or click to upload</p>
+                <input type="file" class="hidden" id="product-image">
+                <button class="mt-2 text-sm text-indigo-600 hover:text-indigo-800" onclick="document.getElementById('product-image').click()">Browse Files</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="p-6 border-t flex justify-end space-x-3">
+        <button class="px-4 py-2 border rounded-md text-gray-700 hover:bg-gray-50" @click="closeModal()">Cancel</button>
+        <button class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Add Product</button>
+      </div>
+    </div>
+    
+    <!-- Edit Product Modal -->
+    <div class="modal-content bg-white rounded-lg shadow-lg w-full max-w-2xl" x-show="modalType === 'product-edit'" @click.stop>
+      <div class="p-6 border-b">
+        <h3 class="text-xl font-semibold">Edit Product</h3>
+      </div>
+      <div class="p-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Product Name</label>
+              <input type="text" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" value="Wireless Headphones">
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">SKU</label>
+              <input type="text" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" value="WH-1000XM5">
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+              <select class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option selected>Electronics</option>
+                <option>Clothing</option>
+                <option>Home & Garden</option>
+                <option>Sports & Outdoors</option>
+                <option>Musical Instruments</option>
+              </select>
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Price ($)</label>
+              <input type="number" step="0.01" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" value="129.99">
+            </div>
+          </div>
+          
+          <div class="space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+              <textarea rows="3" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">Premium noise cancelling wireless headphones with exceptional sound quality and comfort.</textarea>
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Stock Quantity</label>
+              <input type="number" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" value="32">
+            </div>
+            
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Product Image</label>
+              <div class="border rounded-md p-2">
+                <div class="flex items-center">
+                  <img src="https://cdn.pixabay.com/photo/2020/05/26/09/32/product-5222398_960_720.jpg" class="w-16 h-16 object-cover rounded" alt="Product Image">
+                  <div class="ml-3">
+                    <p class="text-sm text-gray-700">headphones.jpg</p>
+                    <button class="text-sm text-indigo-600 hover:text-indigo-800">Change</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="p-6 border-t flex justify-end space-x-3">
+        <button class="px-4 py-2 border rounded-md text-gray-700 hover:bg-gray-50" @click="closeModal()">Cancel</button>
+        <button class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Save Changes</button>
+      </div>
+    </div>
+    
+    <!-- Delete Product Modal -->
+    <div class="modal-content bg-white rounded-lg shadow-lg w-full max-w-md" x-show="modalType === 'product-delete'" @click.stop>
+      <div class="p-6 text-center">
+        <i class="fas fa-exclamation-circle text-5xl text-red-500 mb-4"></i>
+        <h3 class="text-xl font-bold mb-2">Delete Product</h3>
+        <p class="text-gray-600 mb-6">Are you sure you want to delete this product? This action cannot be undone.</p>
+        <div class="flex justify-center space-x-3">
+          <button class="px-4 py-2 border rounded-md text-gray-700 hover:bg-gray-50" @click="closeModal()">Cancel</button>
+          <button class="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">Delete Product</button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Order Details Modal -->
+    <div class="modal-content bg-white rounded-lg shadow-lg w-full max-w-3xl" x-show="modalType === 'order-details'" @click.stop>
+      <div class="p-6 border-b">
+        <h3 class="text-xl font-semibold">Order #ORD-2025-1241</h3>
+      </div>
+      <div class="p-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <h4 class="text-sm font-medium text-gray-500 mb-2">Customer Information</h4>
+            <p class="font-medium">John Smith</p>
+            <p class="text-sm text-gray-600">john.smith@example.com</p>
+            <p class="text-sm text-gray-600">+1 (555) 123-4567</p>
+          </div>
+          
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <h4 class="text-sm font-medium text-gray-500 mb-2">Shipping Address</h4>
+            <p class="text-sm">123 Main Street</p>
+            <p class="text-sm">Apt 4B</p>
+            <p class="text-sm">San Francisco, CA 94105</p>
+            <p class="text-sm">United States</p>
+          </div>
+          
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <h4 class="text-sm font-medium text-gray-500 mb-2">Order Summary</h4>
+            <div class="flex justify-between text-sm mb-1">
+              <span>Order Date</span>
+              <span>Apr 17, 2025</span>
+            </div>
+            <div class="flex justify-between text-sm mb-1">
+              <span>Status</span>
+              <span class="font-medium text-green-600">Paid</span>
+            </div>
+            <div class="flex justify-between text-sm mb-1">
+              <span>Payment</span>
+              <span>Credit Card (•••• 4242)</span>
+            </div>
+            <div class="flex justify-between text-sm">
+              <span>Shipping</span>
+              <span>Standard</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="border rounded-lg overflow-hidden mb-6">
+          <table class="w-full">
+            <thead>
+              <tr class="bg-gray-50">
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
+                <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
+                <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+              <tr>
+                <td class="px-6 py-4 whitespace-nowrap">
+                  <div class="flex items-center">
+                    <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                      <img src="https://cdn.pixabay.com/photo/2020/05/26/09/32/product-5222398_960_720.jpg" class="h-full w-full object-cover" alt="Wireless Headphones">
+                    </div>
+                    <div class="ml-4">
+                      <div class="text-sm font-medium text-gray-900">Wireless Headphones</div>
+                      <div class="text-sm text-gray-500">SKU: WH-1000XM5</div>
+                    </div>
+                  </div>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">2</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">$129.99</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">$259.98</td>
+              </tr>
+              <tr>
+                <td class="px-6 py-4 whitespace-nowrap">
+                  <div class="flex items-center">
+                    <div class="h-10 w-10 rounded-md overflow-hidden bg-gray-100">
+                      <img src="https://cdn.pixabay.com/photo/2016/11/19/15/32/laptop-1839876_960_720.jpg" class="h-full w-full object-cover" alt="Smart Watch">
+                    </div>
+                    <div class="ml-4">
+                      <div class="text-sm font-medium text-gray-900">Smart Watch</div>
+                      <div class="text-sm text-gray-500">SKU: SW-GPS-44</div>
+                    </div>
+                  </div>
+                </td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">1</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">$249.99</td>
+                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-right">$249.99</td>
+              </tr>
+            </tbody>
+            <tfoot class="bg-gray-50">
+              <tr>
+                <td colspan="2" class="px-6 py-3"></td>
+                <td class="px-6 py-3 text-right text-sm font-medium">Subtotal</td>
+                <td class="px-6 py-3 text-right text-sm font-medium">$509.97</td>
+              </tr>
+              <tr>
+                <td colspan="2" class="px-6 py-1"></td>
+                <td class="px-6 py-1 text-right text-sm">Discount</td>
+                <td class="px-6 py-1 text-right text-sm">-$25.00</td>
+              </tr>
+              <tr>
+                <td colspan="2" class="px-6 py-1"></td>
+                <td class="px-6 py-1 text-right text-sm">Shipping</td>
+                <td class="px-6 py-1 text-right text-sm">$5.00</td>
+              </tr>
+              <tr>
+                <td colspan="2" class="px-6 py-1"></td>
+                <td class="px-6 py-1 text-right text-sm">Tax</td>
+                <td class="px-6 py-1 text-right text-sm">$40.01</td>
+              </tr>
+              <tr>
+                <td colspan="2" class="px-6 py-3"></td>
+                <td class="px-6 py-3 text-right text-base font-semibold">Total</td>
+                <td class="px-6 py-3 text-right text-base font-semibold">$529.98</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        
+        <div class="bg-gray-50 p-4 rounded-lg">
+          <h4 class="text-sm font-medium mb-2">Order Timeline</h4>
+          <div class="space-y-4">
+            <div class="flex">
+              <div class="flex flex-col items-center">
+                <div class="rounded-full w-6 h-6 bg-indigo-600 flex items-center justify-center">
+                  <i class="fas fa-check text-white text-xs"></i>
+                </div>
+                <div class="h-full border-l border-gray-300 mx-auto"></div>
+              </div>
+              <div class="ml-4 flex-1 pb-4">
+                <p class="text-sm font-medium">Order Placed</p>
+                <p class="text-xs text-gray-500">Apr 17, 2025 - 09:32 AM</p>
+                <p class="text-sm text-gray-600 mt-1">Order #ORD-2025-1241 has been placed successfully</p>
+              </div>
+            </div>
+            
+            <div class="flex">
+              <div class="flex flex-col items-center">
+                <div class="rounded-full w-6 h-6 bg-indigo-600 flex items-center justify-center">
+                  <i class="fas fa-check text-white text-xs"></i>
+                </div>
+                <div class="h-full border-l border-gray-300 mx-auto"></div>
+              </div>
+              <div class="ml-4 flex-1 pb-4">
+                <p class="text-sm font-medium">Payment Confirmed</p>
+                <p class="text-xs text-gray-500">Apr 17, 2025 - 09:33 AM</p>
+                <p class="text-sm text-gray-600 mt-1">Payment of $529.98 has been processed successfully</p>
+              </div>
+            </div>
+            
+            <div class="flex">
+              <div class="flex flex-col items-center">
+                <div class="rounded-full w-6 h-6 bg-indigo-600 text-center">
+                  <i class="fas fa-spinner text-white text-xs animate-spin"></i>
+                </div>
+              </div>
+              <div class="ml-4 flex-1">
+                <p class="text-sm font-medium">Processing Order</p>
+                <p class="text-xs text-gray-500">Est. completion: Apr 18, 2025</p>
+                <p class="text-sm text-gray-600 mt-1">Your order is currently being processed for shipping</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="p-6 border-t flex justify-between">
+        <div>
+          <button class="px-4 py-2 border text-gray-700 rounded-md hover:bg-gray-50 mr-2">
+            <i class="fas fa-print mr-1"></i> Print
+          </button>
+          <button class="px-4 py-2 border text-gray-700 rounded-md hover:bg-gray-50">
+            <i class="fas fa-envelope mr-1"></i> Email
+          </button>
+        </div>
+        <button class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700" @click="closeModal()">Close</button>
+      </div>
+    </div>
+    
+    <!-- Support Ticket Details Modal -->
+    <div class="modal-content bg-white rounded-lg shadow-lg w-full max-w-3xl" x-show="modalType === 'ticket-details'" @click.stop>
+      <div class="p-6 border-b flex items-center justify-between">
+        <h3 class="text-xl font-semibold">Ticket #ST-4582 - Order Delivery Delay</h3>
+        <span class="px-2 py-1 text-xs rounded-full bg-yellow-100 text-yellow-800">Pending</span>
+      </div>
+      <div class="p-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <h4 class="text-sm font-medium text-gray-500 mb-2">Customer Information</h4>
+            <p class="font-medium">Emma Wilson</p>
+            <p class="text-sm text-gray-600">emma.wilson@example.com</p>
+            <p class="text-sm text-gray-600">+1 (555) 987-6543</p>
+          </div>
+          
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <h4 class="text-sm font-medium text-gray-500 mb-2">Ticket Details</h4>
+            <div class="flex justify-between text-sm mb-1">
+              <span>Created</span>
+              <span>Apr 15, 2025</span>
+            </div>
+            <div class="flex justify-between text-sm mb-1">
+              <span>Category</span>
+              <span>Shipping & Delivery</span>
+            </div>
+            <div class="flex justify-between text-sm mb-1">
+              <span>Priority</span>
+              <span class="font-medium text-yellow-600">Medium</span>
+            </div>
+            <div class="flex justify-between text-sm">
+              <span>Related Order</span>
+              <a href="javascript:void(0)" class="text-indigo-600 hover:text-indigo-800">#ORD-2025-1198</a>
+            </div>
+          </div>
+          
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <h4 class="text-sm font-medium text-gray-500 mb-2">Assign Ticket</h4>
+            <select class="w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-2">
+              <option>Select Agent</option>
+              <option>Alex Support</option>
+              <option>Sarah Support</option>
+              <option>Michael Support</option>
+            </select>
+            <div class="flex justify-between text-sm">
+              <span>Status</span>
+              <select class="border rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option selected>Pending</option>
+                <option>In Progress</option>
+                <option>Resolved</option>
+                <option>Closed</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        
+        <div class="mb-6">
+          <h4 class="text-sm font-medium mb-2">Ticket Description</h4>
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <p class="text-sm">I ordered #ORD-2025-1198 last week and it's still not here despite the delivery estimate of 2-3 days. The tracking information hasn't been updated in 3 days and shows the package is still at the distribution center. Can you please check what's happening with my order and provide an updated delivery estimate? I need these items urgently.</p>
+            <div class="mt-4 text-sm text-gray-500">
+              <p>Attachments: <a href="javascript:void(0)" class="text-indigo-600 hover:text-indigo-800">tracking_screenshot.png</a></p>
+            </div>
+          </div>
+        </div>
+        
+        <div class="space-y-4">
+          <h4 class="text-sm font-medium mb-2">Conversation</h4>
+          
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <div class="flex justify-between items-start mb-2">
+              <div class="flex items-center">
+                <div class="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center">
+                  <span class="text-xs font-medium text-indigo-700">EW</span>
+                </div>
+                <div class="ml-2">
+                  <p class="text-sm font-medium">Emma Wilson</p>
+                  <p class="text-xs text-gray-500">Apr 15, 2025 - 10:23 AM</p>
+                </div>
+              </div>
+              <span class="px-2 py-1 text-xs rounded-full bg-blue-100 text-blue-800">Customer</span>
+            </div>
+            <p class="text-sm">Any updates on this? I still haven't received my order and there's been no change in the tracking status.</p>
+          </div>
+          
+          <div>
+            <h4 class="text-sm font-medium mb-2">Add Response</h4>
+            <div class="space-y-3">
+              <textarea rows="4" class="w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Type your response here..."></textarea>
+              <div class="flex justify-between">
+                <div>
+                  <button class="text-gray-500 hover:text-gray-700">
+                    <i class="fas fa-paperclip mr-1"></i> Attach File
+                  </button>
+                </div>
+                <button class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
+                  Send Response
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="p-6 border-t flex justify-between">
+        <button class="px-4 py-2 border text-red-600 border-red-600 rounded-md hover:bg-red-50">
+          Close Ticket
+        </button>
+        <button class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700" @click="closeModal()">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <script id="app-script">
+    function appData() {
+      return {
+        // App state
+        currentPanel: 'customer', // 'customer' or 'admin'
+        activePage: 'customer-catalog', // Default page
+        cartOpen: false,
+        showModal: false,
+        modalType: null,
+        
+        // User info
+        user: {
+          name: 'Admin User',
+          email: 'admin@example.com',
+          initials: 'AU',
+          role: 'admin',
+        },
+        
+        // Toast notifications
+        toast: {
+          visible: false,
+          title: '',
+          message: '',
+          type: 'info', // 'success', 'error', 'info', 'warning'
+          timeout: null
+        },
+        
+        // Shopping cart
+        cart: {
+          items: []
+        },
+        
+        // Computed properties
+        get cartSubtotal() {
+          return this.cart.items.reduce((total, item) => {
+            return total + (item.price * item.quantity);
+          }, 0);
+        },
+        
+        // Methods
+        switchPanel(panel) {
+          this.currentPanel = panel;
+          this.activePage = panel === 'customer' ? 'customer-catalog' : 'admin-dashboard';
+          
+          // Initialize charts when admin panel is loaded
+          if (panel === 'admin') {
+            this.$nextTick(() => {
+              this.initCharts();
+            });
+          }
+        },
+        
+        toggleCart() {
+          this.cartOpen = !this.cartOpen;
+        },
+        
+        addToCart(product) {
+          const existingItem = this.cart.items.findIndex(item => item.id === product.id);
+          if (existingItem !== -1) {
+            this.cart.items[existingItem].quantity += 1;
+          } else {
+            this.cart.items.push(product);
+          }
+          this.showToast('Added to Cart', `${product.name} has been added to your cart.`, 'success');
+          this.saveCartToLocalStorage();
+        },
+        
+        removeFromCart(index) {
+          const product = this.cart.items[index];
+          this.cart.items.splice(index, 1);
+          this.showToast('Removed from Cart', `${product.name} has been removed from your cart.`, 'info');
+          this.saveCartToLocalStorage();
+        },
+        
+        updateCartItemQuantity(index, change) {
+          const newQty = this.cart.items[index].quantity + change;
+          if (newQty > 0) {
+            this.cart.items[index].quantity = newQty;
+            this.saveCartToLocalStorage();
+          }
+        },
+        
+        saveCartToLocalStorage() {
+          localStorage.setItem('magicshop-cart', JSON.stringify(this.cart));
+        },
+        
+        loadCartFromLocalStorage() {
+          const savedCart = localStorage.getItem('magicshop-cart');
+          if (savedCart) {
+            this.cart = JSON.parse(savedCart);
+          }
+        },
+        
+        showToast(title, message, type = 'info') {
+          // Clear existing timeout
+          if (this.toast.timeout) {
+            clearTimeout(this.toast.timeout);
+          }
+          
+          // Update toast
+          this.toast.title = title;
+          this.toast.message = message;
+          this.toast.type = type;
+          this.toast.visible = true;
+          
+          // Auto-hide after 3 seconds
+          this.toast.timeout = setTimeout(() => {
+            this.dismissToast();
+          }, 3000);
+        },
+        
+        dismissToast() {
+          this.toast.visible = false;
+        },
+        
+        showModal(type) {
+          this.modalType = type;
+          this.showModal = true;
+        },
+        
+        closeModal() {
+          this.showModal = false;
+          setTimeout(() => {
+            this.modalType = null;
+          }, 300);
+        },
+        
+        logout() {
+          this.showToast('Logged Out', 'You have been successfully logged out.', 'info');
+          // In a real app, this would handle session termination
+          // For now, let's redirect to the customer panel
+          this.switchPanel('customer');
+        },
+        
+        // Initialize charts for analytics
+        initCharts() {
+          // Only initialize if the charts don't already exist and the analytics page is visible
+          if (document.getElementById('salesChart')) {
+            // Sales Chart
+            const salesCtx = document.getElementById('salesChart').getContext('2d');
+            new Chart(salesCtx, {
+              type: 'line',
+              data: {
+                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+                datasets: [{
+                  label: 'Sales',
+                  data: [12500, 15000, 18000, 21000, 22500, 24583],
+                  borderColor: 'rgb(79, 70, 229)',
+                  backgroundColor: 'rgba(79, 70, 229, 0.1)',
+                  tension: 0.3,
+                  fill: true
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    display: false
+                  }
+                },
+                scales: {
+                  y: {
+                    beginAtZero: true,
+                    ticks: {
+                      callback: function(value) {
+                        return '$' + value.toLocaleString();
+                      }
+                    }
+                  }
+                }
+              }
+            });
+            
+            // Orders Chart
+            const ordersCtx = document.getElementById('ordersTrendChart').getContext('2d');
+            new Chart(ordersCtx, {
+              type: 'line',
+              data: {
+                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+                datasets: [{
+                  label: 'Orders',
+                  data: [650, 800, 920, 1050, 1150, 1283],
+                  borderColor: 'rgb(16, 185, 129)',
+                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                  tension: 0.3,
+                  fill: true
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    display: false
+                  }
+                },
+                scales: {
+                  y: {
+                    beginAtZero: true
+                  }
+                }
+              }
+            });
+            
+            // Customers Chart
+            const customersCtx = document.getElementById('customersTrendChart').getContext('2d');
+            new Chart(customersCtx, {
+              type: 'line',
+              data: {
+                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+                datasets: [{
+                  label: 'New Customers',
+                  data: [150, 180, 210, 240, 290, 328],
+                  borderColor: 'rgb(245, 158, 11)',
+                  backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                  tension: 0.3,
+                  fill: true
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    display: false
+                  }
+                },
+                scales: {
+                  y: {
+                    beginAtZero: true
+                  }
+                }
+              }
+            });
+            
+            // Top Products Chart
+            const topProductsCtx = document.getElementById('topProductsChart').getContext('2d');
+            new Chart(topProductsCtx, {
+              type: 'bar',
+              data: {
+                labels: ['Wireless Headphones', 'Digital Camera', 'Laptop Pro', 'Smart Watch', 'Electric Guitar'],
+                datasets: [{
+                  label: 'Units Sold',
+                  data: [186, 124, 98, 76, 58],
+                  backgroundColor: 'rgba(79, 70, 229, 0.7)',
+                  borderRadius: 4
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    display: false
+                  }
+                },
+                scales: {
+                  y: {
+                    beginAtZero: true
+                  }
+                }
+              }
+            });
+            
+            // Categories Pie Chart
+            const categoriesCtx = document.getElementById('categoriesPieChart').getContext('2d');
+            new Chart(categoriesCtx, {
+              type: 'doughnut',
+              data: {
+                labels: ['Electronics', 'Clothing', 'Home & Garden', 'Sports & Outdoors', 'Musical Instruments'],
+                datasets: [{
+                  data: [42, 25, 18, 10, 5],
+                  backgroundColor: [
+                    'rgba(79, 70, 229, 0.7)',
+                    'rgba(16, 185, 129, 0.7)',
+                    'rgba(245, 158, 11, 0.7)',
+                    'rgba(239, 68, 68, 0.7)',
+                    'rgba(6, 182, 212, 0.7)'
+                  ],
+                  borderWidth: 0
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: {
+                    position: 'bottom'
+                  }
+                }
+              }
+            });
+          }
+        },
+        
+        // Init function
+        init() {
+          this.loadCartFromLocalStorage();
+          
+          // Show welcome toast on load
+          this.$nextTick(() => {
+            this.showToast('Welcome to MagicShop', 'Your e-commerce solution is ready.', 'info');
+          });
+          
+          // Initialize charts when visible
+          this.$watch('activePage', (page) => {
+            if (page === 'admin-analytics' || page === 'admin-dashboard') {
+              this.$nextTick(() => {
+                this.initCharts();
+              });
+            }
+          });
+        }
+      };
+    }
+  </script>
+</body>
+</html>
